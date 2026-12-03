@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git branch switcher",
+    "description": "Shows a branch control at the right of the New Session row and in the composer status row, using the same dropdown skin as the workspace picker. Picking a local branch stashes uncommitted work as \"<branch>-<YYYYMMDD-HH:mm>\", then checks that branch out and reports the result beside the control. No other Git operation is performed."
+  }
+}
