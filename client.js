@@ -269,6 +269,7 @@ window.__ModuleLoader__.load({
           const [attempt, setAttempt] = React.useState(0)
           const alive = React.useRef(true)
           const retries = React.useRef(0)
+          const refreshSeq = React.useRef(0)
           const searchRef = React.useRef(null)
           const current = snapshot.phase === 'ready' && snapshot.value.isRepo ? snapshot.value.current : ''
 
@@ -279,10 +280,13 @@ window.__ModuleLoader__.load({
           /** Read the repository state again. */
           const refresh = () => {
             if (sessionId === undefined) return
+            const seq = ++refreshSeq.current
             call('state', { sessionId }).then((value) => {
-              if (alive.current) setSnapshot({ phase: 'ready', value })
+              if (alive.current && seq === refreshSeq.current) setSnapshot({ phase: 'ready', value })
             }).catch((error) => {
-              if (alive.current) setSnapshot({ phase: 'error', message: describeFailure(t, error) })
+              if (alive.current && seq === refreshSeq.current) {
+                setSnapshot({ phase: 'error', message: describeFailure(t, error) })
+              }
             })
           }
 
@@ -368,7 +372,22 @@ window.__ModuleLoader__.load({
             })
             try {
               const result = await call('switch', { sessionId, branch })
-              if (alive.current) setNotice(describe(result))
+              if (alive.current) {
+                // Show the new checkout in the same render as its success
+                // notice; the Host state read below only confirms it.
+                if (result.status === 'switched') {
+                  // Invalidate a state read started before the switch; its
+                  // answer would put the old branch back on screen.
+                  refreshSeq.current += 1
+                  setSnapshot(previous => previous.phase === 'ready' && previous.value.isRepo
+                    ? {
+                      phase: 'ready',
+                      value: { ...previous.value, current: result.to, dirty: false, changed: 0 },
+                    }
+                    : previous)
+                }
+                setNotice(describe(result))
+              }
             } catch (error) {
               if (alive.current) {
                 const detail = describeFailure(t, error)

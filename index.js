@@ -19,8 +19,6 @@ const MAX_BODY_BYTES = 1024 * 1024
 const MAX_BYTES = 64 * 1024
 /** Termination grace after a cancelled query. */
 const GRACE_MS = 2000
-/** Conservative local-branch name shape; the name must also be listed by `for-each-ref`. */
-const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/+@-]*$/
 /** Accepted endpoint segments. */
 const ENDPOINT_NAME = /^[a-z][a-z-]*$/
 
@@ -174,7 +172,10 @@ export function apply(ctx) {
     async function switchBranch(payload, signal) {
       const cwd = await resolveCwd(payload?.sessionId, signal)
       const target = typeof payload?.branch === 'string' ? payload.branch : ''
-      if (!BRANCH_NAME.test(target) || target.startsWith('-')) {
+      // Git ref names may contain Unicode and punctuation; the list below is
+      // the authoritative check. Only an empty name, a NUL, or a leading dash
+      // (which checkout would read as an option) is rejected up front.
+      if (target === '' || target.startsWith('-') || target.includes('\u0000')) {
         return { status: 'invalid', from: '', to: target, stashName: null, detail: '' }
       }
       const refs = await git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], signal)
