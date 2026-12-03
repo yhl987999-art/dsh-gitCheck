@@ -157,13 +157,17 @@ export function apply(ctx) {
       if (inside.code !== 0 || inside.stdout.trim() !== 'true') {
         return { isRepo: false, cwd }
       }
-      const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], signal)
+      // The three read-only queries are independent; overlapping their Git
+      // process startup is much faster than running them one after another.
+      const [head, refs, status] = await Promise.all([
+        git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], signal),
+        git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], signal),
+        git(cwd, ['status', '--porcelain=v1', '-z'], signal),
+      ])
       const current = head.code === 0 ? head.stdout.trim() : ''
-      const refs = await git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], signal)
       const branches = refs.code === 0
         ? refs.stdout.split('\n').map(line => line.trim()).filter(line => line !== '')
         : []
-      const status = await git(cwd, ['status', '--porcelain=v1', '-z'], signal)
       const changed = status.code === 0 ? countEntries(status.stdout) : 0
       return { isRepo: true, cwd, current, branches, dirty: changed > 0, changed }
     }
@@ -178,7 +182,11 @@ export function apply(ctx) {
       if (target === '' || target.startsWith('-') || target.includes('\u0000')) {
         return { status: 'invalid', from: '', to: target, stashName: null, detail: '' }
       }
-      const refs = await git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], signal)
+      const [refs, head, status] = await Promise.all([
+        git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], signal),
+        git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], signal),
+        git(cwd, ['status', '--porcelain=v1', '-z'], signal),
+      ])
       if (refs.code !== 0) {
         return { status: 'invalid', from: '', to: target, stashName: null, detail: refs.stderr.trim() }
       }
@@ -186,12 +194,10 @@ export function apply(ctx) {
       if (!branches.includes(target)) {
         return { status: 'invalid', from: '', to: target, stashName: null, detail: '' }
       }
-      const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], signal)
       const from = head.code === 0 ? head.stdout.trim() : ''
       if (from === target) {
         return { status: 'same', from, to: target, stashName: null, detail: '' }
       }
-      const status = await git(cwd, ['status', '--porcelain=v1', '-z'], signal)
       const changed = status.code === 0 ? countEntries(status.stdout) : 0
       let name = null
       if (changed > 0) {
