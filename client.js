@@ -35,6 +35,8 @@ window.__ModuleLoader__.load({
     const EN = {
       title: 'Branch',
       menuTitle: 'Switch branch',
+      search: 'Search branches…',
+      noMatch: 'No matching branch',
       current: 'current',
       loading: 'Reading branches…',
       notRepo: 'Not a Git repository',
@@ -58,6 +60,8 @@ window.__ModuleLoader__.load({
     const ZH = {
       title: '分支',
       menuTitle: '切换分支',
+      search: '搜索分支…',
+      noMatch: '没有匹配的分支',
       current: '当前',
       loading: '读取分支…',
       notRepo: '非 Git 仓库',
@@ -95,6 +99,20 @@ window.__ModuleLoader__.load({
       '.gbs-notice-success{color:var(--dsw-alias-state-success-primary);}',
       '.gbs-notice-error{color:var(--dsw-alias-state-error-primary);}',
       '.gbs-notice-pending,.gbs-notice-muted{color:var(--dsw-alias-label-secondary);}',
+      '.gbs-menu.gbs-menu{min-width:min(220px,calc(100vw - 24px));max-height:min(320px,60dvh);}',
+      '.gbs-menu>div[role="presentation"]{overscroll-behavior:contain;}',
+      '.gbs-menu [role="presentation"]:has(> .gbs-search){position:sticky;top:0;z-index:1;',
+      'background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 96%,var(--dsw-alias-label-primary));',
+      'border-bottom:.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);}',
+      '.gbs-search{display:flex;min-width:0;}',
+      '.gbs-searchField{display:flex;align-items:center;gap:6px;flex:1;min-width:0;height:26px;padding:0 8px;',
+      'border:.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);border-radius:6px;',
+      'background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);}',
+      '.gbs-searchField:focus-within{border-color:var(--dsw-alias-brand-primary);}',
+      '.gbs-searchGlyph{display:inline-flex;flex:0 0 auto;color:var(--dsw-alias-label-tertiary);}',
+      '.gbs-searchInput{flex:1;min-width:0;height:100%;padding:0;border:0;background:transparent;',
+      'color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;outline:none;}',
+      '.gbs-searchInput::placeholder{color:var(--dsw-alias-label-tertiary);}',
       '.gbs-option{display:inline-flex;align-items:baseline;gap:8px;min-width:0;}',
       '.gbs-optionName{min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;',
       'font-size:12px;}',
@@ -130,6 +148,15 @@ window.__ModuleLoader__.load({
           strokeLinejoin: 'round',
         }),
       )
+
+    /** Magnifier for the branch search field. */
+    const SEARCH_GLYPH = h(
+      'svg',
+      { viewBox: '0 0 16 16', width: 12, height: 12, 'aria-hidden': true, focusable: 'false' },
+      h('g', { fill: 'none', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' },
+        h('circle', { cx: 7, cy: 7, r: 4.2 }),
+        h('path', { d: 'M10.2 10.2 14 14' })),
+    )
 
     /** Trim one Git diagnostic for inline display. */
     function briefly(text) {
@@ -235,10 +262,12 @@ window.__ModuleLoader__.load({
           const [snapshot, setSnapshot] = React.useState({ phase: 'loading' })
           const [busy, setBusy] = React.useState(false)
           const [menuOpen, setMenuOpen] = React.useState(false)
+          const [search, setSearch] = React.useState('')
           const [notice, setNotice] = React.useState(null)
           const [attempt, setAttempt] = React.useState(0)
           const alive = React.useRef(true)
           const retries = React.useRef(0)
+          const searchRef = React.useRef(null)
           const current = snapshot.phase === 'ready' && snapshot.value.isRepo ? snapshot.value.current : ''
 
           React.useEffect(() => () => {
@@ -287,6 +316,24 @@ window.__ModuleLoader__.load({
               clearTimeout(id)
             }
           }, [notice])
+
+          // Opening the menu focuses its search field on desktop; the field
+          // resets whenever the menu closes, so a later branch list starts clean.
+          React.useEffect(() => {
+            if (!menuOpen) {
+              setSearch('')
+              return undefined
+            }
+            if (primitives !== null && typeof primitives.isMobileDevice === 'function' && primitives.isMobileDevice()) {
+              return undefined
+            }
+            const id = setTimeout(() => {
+              searchRef.current?.focus()
+            }, 0)
+            return () => {
+              clearTimeout(id)
+            }
+          }, [menuOpen])
 
           /** Translate one Host switch result into a visible message. */
           const describe = (result) => {
@@ -368,10 +415,64 @@ window.__ModuleLoader__.load({
           const detached = current !== '' && !branches.includes(current) ? current : ''
           const dirty = snapshot.value.dirty
           const title = dirty ? `${t('title')} · ${t('dirty', { count: snapshot.value.changed })}` : t('title')
+          const menuSide = props !== undefined && props.menuSide === 'top' ? 'top' : 'bottom'
+          const needle = search.trim().toLowerCase()
+          const visibleBranches = needle === '' ? branches : branches.filter(name => name.toLowerCase().includes(needle))
+
+          const searchField = h('span', { className: 'gbs-search' },
+            h('span', { className: 'gbs-searchField' },
+              h('span', { className: 'gbs-searchGlyph' }, SEARCH_GLYPH),
+              h('input', {
+                ref: searchRef,
+                className: 'gbs-searchInput',
+                type: 'search',
+                value: search,
+                placeholder: t('search'),
+                'aria-label': t('search'),
+                autoComplete: 'off',
+                spellCheck: false,
+                onChange: (event) => {
+                  setSearch(event.target.value)
+                  // New results start at the top of the scrolling list.
+                  const label = event.currentTarget.closest('[role="presentation"]')
+                  if (label !== null && label.parentElement !== null) label.parentElement.scrollTop = 0
+                },
+                onKeyDown: (event) => {
+                  // Let the IME own composition keys; selection must wait for the
+                  // composed text, and Enter there confirms the candidate.
+                  if (event.nativeEvent !== undefined && event.nativeEvent !== null
+                    && (event.nativeEvent.isComposing === true || event.nativeEvent.keyCode === 229)) {
+                    event.stopPropagation()
+                    return
+                  }
+                  // The shared menu walks Home/End with the arrow keys; inside a
+                  // text field those keys must keep moving the caret instead.
+                  if (event.key === 'Home' || event.key === 'End' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.stopPropagation()
+                    return
+                  }
+                  if (event.key === 'Enter') {
+                    // The branch menu can sit inside the composer form; keep the
+                    // key from submitting the composer even when nothing matches.
+                    event.preventDefault()
+                    event.stopPropagation()
+                    const target = visibleBranches[0]
+                    if (target === undefined) return
+                    if (target === current) {
+                      // Enter on the checked-out branch is not a switch; say so
+                      // instead of closing as if it had worked.
+                      setNotice({ tone: 'muted', text: t('same', { branch: target }) })
+                      return
+                    }
+                    setMenuOpen(false)
+                    switchTo(target)
+                  }
+                },
+              })))
 
           const items = []
-          items.push({ type: 'label', id: '__title', text: t('menuTitle') })
-          if (detached !== '') {
+          items.push({ type: 'label', id: '__search', text: searchField })
+          if (detached !== '' && needle === '') {
             items.push({ id: '__detached', label: h('span', { className: 'gbs-option' },
               h('span', { className: 'gbs-optionNote' }, t('detached', { branch: detached }))), disabled: true })
           }
@@ -379,13 +480,17 @@ window.__ModuleLoader__.load({
             items.push({ id: '__empty', label: h('span', { className: 'gbs-option' },
               h('span', { className: 'gbs-optionNote' }, t('noBranches'))), disabled: true })
           }
-          for (const name of branches) {
+          for (const name of visibleBranches) {
             items.push({
               id: name,
               label: h('span', { className: 'gbs-option' },
                 h('span', { className: 'gbs-optionName' }, name),
                 name === current ? h('span', { className: 'gbs-optionNote' }, t('current')) : null),
             })
+          }
+          if (needle !== '' && visibleBranches.length === 0) {
+            items.push({ id: '__no-match', label: h('span', { className: 'gbs-option' },
+              h('span', { className: 'gbs-optionNote' }, t('noMatch'))), disabled: true })
           }
 
           const trigger = h('button', {
@@ -404,10 +509,11 @@ window.__ModuleLoader__.load({
           },
             h('span', { className: 'gbs-glyph' }, GLYPH),
             h('span', { className: 'gbs-name' }, detached !== '' ? t('detached', { branch: detached }) : current !== '' ? current : t('noBranches')),
-            h('span', { className: 'gbs-chevron' }, Chevron))
+            h('span', { className: 'gbs-chevron' }, Chevron),
+            dirty ? h('span', { key: 'dirty', className: 'gbs-dot', 'aria-hidden': true }) : null)
 
           /** Native fallback used only when the shared Menu primitive is unavailable. */
-          const nativeTrigger = h('span', { className: 'gbs-trigger' },
+          const nativeTrigger = h('span', { className: 'gbs-trigger', title },
             h('span', { className: 'gbs-glyph' }, GLYPH),
             h('select', {
               className: 'gbs-native',
@@ -427,28 +533,29 @@ window.__ModuleLoader__.load({
                 ? h('option', { key: 'empty', value: '', disabled: true }, t('noBranches'))
                 : null,
               branches.map(name => h('option', { key: name, value: name }, name))),
-            h('span', { className: 'gbs-chevron' }, Chevron))
+            h('span', { className: 'gbs-chevron' }, Chevron),
+            dirty ? h('span', { key: 'dirty', className: 'gbs-dot', 'aria-hidden': true }) : null)
 
           const control = primitives !== null && typeof primitives.Menu === 'function'
             ? h(primitives.Menu, {
               open: menuOpen,
               items,
-              selectedId: current === '' ? undefined : current,
+              selectedId: current === '' || !visibleBranches.includes(current) ? undefined : current,
               onSelect: (id) => {
                 setMenuOpen(false)
                 if (typeof id === 'string' && !id.startsWith('__')) switchTo(id)
               },
               onClose: () => setMenuOpen(false),
-              side: 'bottom',
+              side: menuSide,
               align: 'end',
               portal: true,
+              listClassName: 'gbs-menu',
               anchor: trigger,
             })
             : nativeTrigger
 
           return h(React.Fragment, null, style, h('span', { className: 'gbs-root' },
             control,
-            dirty ? h('span', { key: 'dirty', className: 'gbs-dot', title: t('dirty', { count: snapshot.value.changed }) }) : null,
             status))
         }
 
@@ -459,7 +566,7 @@ window.__ModuleLoader__.load({
           order: 2,
           locale: NS,
           label: () => (bound === null ? fallback('title') : bound('title')),
-          inject: (sessionId) => ({ sessionId }),
+          inject: (sessionId) => ({ sessionId, menuSide: slot === DOCK_SLOT ? 'top' : 'bottom' }),
         }, GitBranchSwitcher))
 
         register(HERO_SLOT)

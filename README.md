@@ -5,6 +5,7 @@ Adds a branch control to the composer: right-aligned in the New Session row whil
 ## Behaviour
 
 - The menu lists the repository's **local** branches and marks the checked-out one as current.
+- A pinned search field filters those branches by name as you type; `Enter` switches to the first match, and the query clears when the menu closes.
 - There are no local branches **and no repository** states: outside a Git repository the control says `非 Git 仓库` (`Not a Git repository`); inside one with no local branch it says `No local branch`.
 - Picking a different branch:
   1. If the working tree has uncommitted changes, every change (including untracked files) is stashed as `git stash push --include-untracked -m "<branch>-<YYYYMMDD-HH:mm>"`.
