@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
       search: 'Search branches…',
       noMatch: 'No matching branch',
       current: 'current',
-      loading: 'Reading branches…',
+      loading: 'Reading Git branches…',
       notRepo: 'Not a Git repository',
       unavailable: 'Branch unavailable',
       offline: 'the Harness Host is unreachable',
@@ -46,7 +46,8 @@ window.__ModuleLoader__.load({
       detached: 'Detached at {branch}',
       noBranches: 'No local branch',
       dirty: '{count} uncommitted',
-      switching: 'Stashing and switching to {branch}…',
+      switching: 'Stashing changes, then switching to {branch}…',
+      switchingClean: 'Switching to {branch}…',
       switched: 'Switched to {branch}',
       switchedStash: 'Switched to {branch}, stashed as {stash}',
       same: 'Already on {branch}',
@@ -63,7 +64,7 @@ window.__ModuleLoader__.load({
       search: '搜索分支…',
       noMatch: '没有匹配的分支',
       current: '当前',
-      loading: '读取分支…',
+      loading: '正在获取 Git 分支…',
       notRepo: '非 Git 仓库',
       unavailable: '无法获取分支',
       offline: '无法连接 Harness 主机',
@@ -71,7 +72,8 @@ window.__ModuleLoader__.load({
       detached: '游离 HEAD：{branch}',
       noBranches: '没有本地分支',
       dirty: '{count} 处未提交',
-      switching: '正在暂存并切换到 {branch}…',
+      switching: '正在暂存改动，然后切换到 {branch}…',
+      switchingClean: '正在切换到 {branch}…',
       switched: '已切换到 {branch}',
       switchedStash: '已切换到 {branch}，改动已暂存为 {stash}',
       same: '已在 {branch} 分支',
@@ -106,9 +108,9 @@ window.__ModuleLoader__.load({
       'border-bottom:.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);}',
       '.gbs-search{display:flex;min-width:0;}',
       '.gbs-searchField{display:flex;align-items:center;gap:6px;flex:1;min-width:0;height:26px;padding:0 8px;',
-      'border:.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);border-radius:6px;',
+      'border:.5px solid color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent);border-radius:6px;',
       'background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);}',
-      '.gbs-searchField:focus-within{border-color:var(--dsw-alias-brand-primary);}',
+      '.gbs-searchField:focus-within{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent);}',
       '.gbs-searchGlyph{display:inline-flex;flex:0 0 auto;color:var(--dsw-alias-label-tertiary);}',
       '.gbs-searchInput{flex:1;min-width:0;height:100%;padding:0;border:0;background:transparent;',
       'color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;outline:none;}',
@@ -360,7 +362,10 @@ window.__ModuleLoader__.load({
             if (busy || branch === '' || snapshot.phase !== 'ready') return
             if (branch === snapshot.value.current) return
             setBusy(true)
-            setNotice({ tone: 'pending', text: t('switching', { branch }) })
+            setNotice({
+              tone: 'pending',
+              text: snapshot.value.dirty ? t('switching', { branch }) : t('switchingClean', { branch }),
+            })
             try {
               const result = await call('switch', { sessionId, branch })
               if (alive.current) setNotice(describe(result))
@@ -405,10 +410,10 @@ window.__ModuleLoader__.load({
 
           if (!snapshot.value.isRepo) {
             return h(React.Fragment, null, style, h('span', { className: 'gbs-root' },
+              status,
               h('span', { className: 'gbs-trigger', style: { cursor: 'default' }, title: snapshot.value.cwd },
                 h('span', { className: 'gbs-glyph' }, GLYPH),
-                h('span', { className: 'gbs-name' }, t('notRepo'))),
-              status))
+                h('span', { className: 'gbs-name' }, t('notRepo')))))
           }
 
           const branches = snapshot.value.branches
@@ -555,8 +560,8 @@ window.__ModuleLoader__.load({
             : nativeTrigger
 
           return h(React.Fragment, null, style, h('span', { className: 'gbs-root' },
-            control,
-            status))
+            status,
+            control))
         }
 
         /** Register the control into one slot key. */
