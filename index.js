@@ -91,7 +91,7 @@ function readBody(req) {
  * @param ctx - plugin context.
  */
 export function apply(ctx) {
-  ctx.inject(['webServer', 'connection', 'subprocess'], (child) => {
+  ctx.inject(['webServer', 'subprocess'], (child) => {
     /**
      * Run one Git command in `cwd` and collect its bounded output.
      * @param cwd - repository directory.
@@ -250,15 +250,23 @@ export function apply(ctx) {
     }
 
     /**
-     * Answer one request: authenticate, decode, dispatch, reply.
+     * Answer one request: decode, dispatch, reply.
+     *
+     * The route declares `auth: 'required'`, so the Host WebServer admits the
+     * request (source fence and Cookie check) before calling this handler and
+     * passes the admitted Peer. Calling `connection.admit` again here failed
+     * on DSH 0.3.0-rc.1: `admit` reads the caller-scoped
+     * `connection.authentication` service, which a plugin context that did not
+     * inject it may not read.
+     *
      * @param req - incoming request.
      * @param res - response owned to completion.
+     * @param peer - the Peer the WebServer admitted for this request.
      */
-    async function handle(req, res) {
-      const admission = child.connection.admit(req)
-      if ('rejection' in admission) {
-        res.writeHead(admission.rejection, { 'content-type': 'text/plain; charset=utf-8' })
-        res.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')
+    async function handle(req, res, peer) {
+      if (peer === undefined) {
+        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' })
+        res.end('forbidden')
         return
       }
       const endpoint = endpointOf(req.url)
@@ -293,7 +301,7 @@ export function apply(ctx) {
       res.end(JSON.stringify(body))
     }
 
-    const route = { kind: 'prefix', path: CHANNEL, handler: handle }
+    const route = { kind: 'prefix', path: CHANNEL, auth: 'required', handler: handle }
     child.effect(() => child.webServer.register(route), 'git-branch-switcher: branch route')
   })
 }
