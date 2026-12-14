@@ -96,11 +96,24 @@ window.__ModuleLoader__.load({
       '.gbs-name{min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.gbs-chevron{display:inline-flex;align-items:center;flex:0 0 auto;opacity:.8;}',
       '.gbs-dot{flex:0 0 auto;width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-state-warn-primary);}',
-      '.gbs-notice{flex:0 1 auto;min-width:0;max-width:240px;overflow:hidden;text-overflow:ellipsis;',
-      'white-space:nowrap;font-size:12px;line-height:18px;}',
+      '.gbs-notice{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;max-width:260px;',
+      'font-size:12px;line-height:18px;}',
+      '.gbs-noticeText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
       '.gbs-notice-success{color:var(--dsw-alias-state-success-primary);}',
       '.gbs-notice-error{color:var(--dsw-alias-state-error-primary);}',
-      '.gbs-notice-pending,.gbs-notice-muted{color:var(--dsw-alias-label-secondary);}',
+      '.gbs-notice-muted{color:var(--dsw-alias-label-secondary);}',
+      '.gbs-notice-pending{box-sizing:border-box;flex:0 1 auto;align-self:center;height:22px;',
+      'padding:0 9px 0 6px;border-radius:999px;color:var(--dsw-alias-label-secondary);',
+      'background:color-mix(in srgb,currentColor 7%,transparent);',
+      'box-shadow:inset 0 0 0 .5px color-mix(in srgb,currentColor 10%,transparent);',
+      'animation:gbs-notice-in .18s ease-out both;}',
+      '.gbs-notice-pending .gbs-noticeText{color:var(--dsw-alias-label-primary);}',
+      '.gbs-spin{box-sizing:border-box;flex:0 0 auto;width:10px;height:10px;border:1.5px solid currentColor;',
+      'border-right-color:transparent;border-radius:50%;opacity:.6;animation:gbs-spin .8s linear infinite;}',
+      '@keyframes gbs-spin{to{transform:rotate(360deg);}}',
+      '@keyframes gbs-notice-in{from{opacity:0;transform:translateY(1px);}to{opacity:1;transform:none;}}',
+      '@media (prefers-reduced-motion:reduce){.gbs-notice-pending{animation:none;}',
+      '.gbs-spin{animation:none;}}',
       '.gbs-menu.gbs-menu{min-width:min(220px,calc(100vw - 24px));max-height:min(320px,60dvh);}',
       '.gbs-menu>div[role="presentation"]{overscroll-behavior:contain;}',
       '.gbs-menu [role="presentation"]:has(> .gbs-search){position:sticky;top:0;z-index:1;',
@@ -159,6 +172,15 @@ window.__ModuleLoader__.load({
         h('circle', { cx: 7, cy: 7, r: 4.2 }),
         h('path', { d: 'M10.2 10.2 14 14' })),
     )
+
+    /**
+     * In-progress glyph shown beside the pending switch notice. The shared
+     * StateDot spinner keeps the motion and color of the Harness itself; a
+     * plain CSS ring stands in when the primitives are unavailable.
+     */
+    const SPINNER = primitives !== null && typeof primitives.StateDot === 'function'
+      ? h(primitives.StateDot, { state: 'ongoing', size: 12 })
+      : h('span', { className: 'gbs-spin', 'aria-hidden': true })
 
     /** Trim one Git diagnostic for inline display. */
     function briefly(text) {
@@ -408,7 +430,8 @@ window.__ModuleLoader__.load({
               className: `gbs-notice gbs-notice-${notice.tone}`,
               role: 'status',
               title: notice.text,
-            }, notice.text)
+            }, notice.tone === 'pending' ? SPINNER : null,
+              h('span', { className: 'gbs-noticeText' }, notice.text))
 
           if (sessionId === undefined) return h(React.Fragment, null, h('style', { key: 'git-branch-switcher-style' }, CSS))
 
